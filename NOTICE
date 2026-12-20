@@ -1,0 +1,33 @@
+Honor 60 GMS Restore (荣耀60 谷歌服务恢复)
+Copyright 2026 NEK0NEO
+
+This project is a modified derivative work based on:
+  Google Services Restore
+  https://github.com/smr518/google-services-restore
+  Copyright 2026 smr518
+
+Summary of modifications by NEK0NEO:
+- Changed application package name to io.github.nek0neo.honor60gms and isolated
+  runtime working directories to /data/adb/honor60-gms-restore.
+- Added tmpfs + bind staging + rbind commit deployment engine with system_server-only
+  restart verified on HONOR 60 (LSA-AN00) MagicOS 8.0.0.224, while retaining the
+  upstream OverlayFS path automatically for 8.0.0.221.
+- Switched package/dumpsys/deviceidle queries to system UID (su 1000) and made
+  optional deviceidle whitelist failures non-fatal with manual setup guidance.
+- Added tiered compatibility checks, sanitized diagnostic log copy, Play Store
+  app-settings shortcut, tutorial/GhostLock links, Linux build.sh, and GitHub Actions.
+
+The original application, helper, scripts, and configuration in this source
+repository are licensed under the Apache License, Version 2.0.
+
+Google Play services, Google Services Framework, and Google Play Store are
+third-party proprietary components belonging to Google LLC / their respective
+owners. They are NOT included in this source repository. Release APKs may bundle
+these components for convenience; the Apache-2.0 source license does NOT grant
+any rights in those third-party proprietary components.
+
+Temporary root tools (such as GhostLock / KernelSU) are third-party projects and
+are NOT bundled in this repository or its release APKs.
+
+Google and HONOR names are used solely to identify interoperability and device
+support. This project is not affiliated with or endorsed by Google or HONOR.
