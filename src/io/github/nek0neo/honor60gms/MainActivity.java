@@ -16,7 +16,7 @@ import java.util.concurrent.*;
 
 public class MainActivity extends Activity {
   private static final String BASE = "/data/adb/honor60-gms-restore";
-  private static final String GHOSTLOCK_URL = "https://github.com/MSEDGE-CORE/GhostLock-HonorFne";
+  private static final String GHOSTLOCK_URL = "https://github.com/MSEDGE-CORE/GhostLock-HonorFne/blob/main/tools/GhostLock-HonorFne-ThirdParty.apk";
   private static final String REPO_URL = "https://github.com/NEK0NEO/honor60-gms-restore";
 
   private final ExecutorService work = Executors.newSingleThreadExecutor();
@@ -133,7 +133,7 @@ public class MainActivity extends Activity {
         + "3. 回到本 App 点击「一键恢复」；等待 1–3 分钟系统服务重新加载后，打开 Play 商店验证登录与下载。\n"
         + "4. 若 Play 商店登录无反应，请点「仅修复联网与下载」，或点「Play 商店应用设置」清除数据并关闭电池优化/自动管理。\n\n"
         + "项目源码（Apache-2.0）：\n" + REPO_URL + "\n\n"
-        + "第三方临时 Root 参考（不含在本 APK 内）：\n" + GHOSTLOCK_URL)
+        + "第三方临时 Root 参考（不含在本 APK 内；注意原仓库 Releases 里不是本体，APK 位于源码 tools/ 目录）：\n" + GHOSTLOCK_URL)
       .setPositiveButton("打开项目仓库", (d, w) -> openUrl(REPO_URL))
       .setNeutralButton("打开 GhostLock", (d, w) -> openUrl(GHOSTLOCK_URL))
       .setNegativeButton("关闭", null)

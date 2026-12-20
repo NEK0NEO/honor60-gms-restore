@@ -22,6 +22,7 @@
 
 - 下载附件中的 `Honor60GmsRestore-v1.2.0.apk`（含已校验的 Google 三件套组件），可核对同目录 `.sha256` 文件。
 - 本 APK **不包含** GhostLock / KernelSU 临时 Root 工具；请先通过 [GhostLock-HonorFne](https://github.com/MSEDGE-CORE/GhostLock-HonorFne) 获取临时 Root 后再使用。
+  - **注意**：`GhostLock-HonorFne` 原仓库 Releases 里的 APK 并非 GhostLock 本体，手机端 APK 藏在源码目录 [`tools/GhostLock-HonorFne-ThirdParty.apk`](https://github.com/MSEDGE-CORE/GhostLock-HonorFne/blob/main/tools/GhostLock-HonorFne-ThirdParty.apk)（配套管理器在 [`deploy/KernelSU-manager.apk`](https://github.com/MSEDGE-CORE/GhostLock-HonorFne/blob/main/deploy/KernelSU-manager.apk)）。
 - 整机重启后临时 Root 与内存挂载均会失效，重启后重新提权并点「一键恢复」即可。
 
 ## 版权声明

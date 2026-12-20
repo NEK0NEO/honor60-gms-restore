@@ -30,8 +30,11 @@
 
 1. **临时 Root 工具（不打包在本项目中）**  
    请自行前往第三方项目获取临时 Root 与 KernelSU 授权：
-   - GhostLock（CVE-2026-43499 + KernelSU late-load）：<https://github.com/MSEDGE-CORE/GhostLock-HonorFne>
-   - 本仓库与 Release APK **不包含** GhostLock 或 KernelSU 二进制，仅提供文档链接。
+   - 仓库主页：<https://github.com/MSEDGE-CORE/GhostLock-HonorFne>（GhostLock CVE-2026-43499 + KernelSU late-load）
+   - **防踩坑提示**：原仓库 **Releases 里的 APK 不是 GhostLock 提权本体**（那是桌面动画模块），真正的手机端 APK 位于源码目录：
+     - GhostLock 手机端 APK：[`tools/GhostLock-HonorFne-ThirdParty.apk`](https://github.com/MSEDGE-CORE/GhostLock-HonorFne/blob/main/tools/GhostLock-HonorFne-ThirdParty.apk)
+     - 配套 KernelSU 管理器：[`deploy/KernelSU-manager.apk`](https://github.com/MSEDGE-CORE/GhostLock-HonorFne/blob/main/deploy/KernelSU-manager.apk)
+   - 本仓库源码与自动构建流程**不包含** GhostLock 或 KernelSU 二进制，仅提供精确路径与文档指引。
 2. **空间与内存要求**
    - 首次解压校验约需 **1.5 GB** 可用存储空间。
    - 点击恢复前需保证至少 **1 GB** 可用内存（`MemAvailable`）。

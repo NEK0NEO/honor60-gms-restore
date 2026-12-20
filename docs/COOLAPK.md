@@ -22,7 +22,8 @@
 4. **实用小工具**：自带「一键复制脱敏诊断日志」「Play 商店系统设置直达（方便清数据/关电池优化）」「教程与 GhostLock 链接」。
 
 #### 使用前必看（重要！）
-1. **本 App 不带任何提权/漏洞工具！** 仅用于获取临时 Root 后的谷歌三件套恢复。临时 Root 请自行搜索或前往 GitHub：`MSEDGE-CORE/GhostLock-HonorFne`（GhostLock + KernelSU）。
+1. **本 App 不带任何提权/漏洞工具！** 仅用于获取临时 Root 后的谷歌三件套恢复。临时 Root 请前往 GitHub：`MSEDGE-CORE/GhostLock-HonorFne`（GhostLock + KernelSU）。
+   - **防踩坑**：原项目 Releases 里的 APK 不是 GhostLock 本体！真正的 APK 藏在源码目录 `tools/GhostLock-HonorFne-ThirdParty.apk`（配套 KernelSU 管理器在 `deploy/KernelSU-manager.apk`）。
 2. **不是永久生效！** 临时 Root 整机重启后会失效，重启后重新跑一遍 GhostLock 提权，再打开本 App 点一下「一键恢复」即可（数据、登录态都在，不用重新折腾）。
 3. 首次准备约需 1.5GB 剩余存储、恢复时需至少 1GB 可用内存；点击恢复后 App 短暂关闭/黑屏 1–3 分钟属正常现象。
 4. 不保证通过 Play Integrity / 强风控金融软件或海外游戏反作弊检测，也不做任何伪造。
