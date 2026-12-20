@@ -74,9 +74,12 @@ class CompatibilityTests(unittest.TestCase):
 
     def test_su_1000_queries_and_nonfatal_deviceidle(self):
         self.assertIn('/system/bin/su 1000 -c "pm list packages -s"', SCRIPT)
-        self.assertIn('/system/bin/su 1000 -c "dumpsys package $1"', SCRIPT)
+        self.assertIn('/system/bin/su 1000 -c "dumpsys package $1 | grep -E \'pkgFlags=|privateFlags=\'"', SCRIPT)
         self.assertIn('/system/bin/su 1000 -c "cmd deviceidle $*"', SCRIPT)
         self.assertIn('提示：电池白名单自动设置受限', SCRIPT)
+        self.assertIn('policy_retry()', SCRIPT)
+        self.assertIn('has_haware_allow_rule()', SCRIPT)
+        self.assertIn('wait_three_bind "$old"', SCRIPT)
 
     def test_shell_syntax(self):
         result = subprocess.run([SHELL, '-n'], input=SCRIPT, capture_output=True, text=True)

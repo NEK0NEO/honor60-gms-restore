@@ -86,13 +86,15 @@ preflight() {
 }
 
 # --- System UID (1000) wrappers to avoid 8.0.0.224 root binder transaction failures ---
-list_system_pkgs() {
+# Avoid passing large command outputs through external /system/bin/printf (ARG_MAX).
+list_system_pkgs_to() {
+  out_file=$1
   n=0
   while [ "$n" -lt 3 ]; do
-    out=$(/system/bin/su 1000 -c "pm list packages -s" 2>/dev/null || true)
-    [ -n "$out" ] && { printf '%s\n' "$out"; return 0; }
-    out=$(pm list packages -s 2>/dev/null || true)
-    [ -n "$out" ] && { printf '%s\n' "$out"; return 0; }
+    /system/bin/su 1000 -c "pm list packages -s" > "$out_file" 2>/dev/null || true
+    if [ -s "$out_file" ]; then return 0; fi
+    pm list packages -s > "$out_file" 2>/dev/null || true
+    if [ -s "$out_file" ]; then return 0; fi
     n=$((n + 1))
     sleep 1
   done
@@ -105,16 +107,22 @@ pkg_path() {
   printf '%s\n' "$out"
 }
 
-dumpsys_pkg() {
-  out=$(/system/bin/su 1000 -c "dumpsys package $1" 2>/dev/null || true)
-  [ -n "$out" ] || out=$(dumpsys package "$1" 2>/dev/null || true)
+dumpsys_pkg_flags() {
+  # Filter inside the pipe so output is only a few lines and never hits ARG_MAX (e.g. GMS dumpsys > 200KB).
+  out=$(/system/bin/su 1000 -c "dumpsys package $1 | grep -E 'pkgFlags=|privateFlags='" 2>/dev/null || true)
+  [ -n "$out" ] || out=$(dumpsys package "$1" 2>/dev/null | grep -E 'pkgFlags=|privateFlags=' || true)
   printf '%s\n' "$out"
 }
 
-service_pkg_found() {
-  out=$(/system/bin/su 1000 -c "service check package" 2>/dev/null || true)
-  [ -n "$out" ] || out=$(service check package 2>/dev/null || true)
+service_found() {
+  svc=$1
+  out=$(/system/bin/su 1000 -c "service check $svc" 2>/dev/null || true)
+  [ -n "$out" ] || out=$(service check "$svc" 2>/dev/null || true)
   printf '%s\n' "$out" | grep -q 'found'
+}
+
+service_pkg_found() {
+  service_found package
 }
 
 deviceidle_cmd() {
@@ -128,11 +136,19 @@ packages_ready() {
 }
 
 all_system_packages() {
-  sp=$(list_system_pkgs 2>/dev/null || true)
-  [ -n "$sp" ] || return 1
+  tmp="$B/.syspkgs.$$"
+  if ! list_system_pkgs_to "$tmp"; then
+    rm -f "$tmp"
+    return 1
+  fi
   for pkg in "$GSF" "$GMS" "$STORE"; do
-    printf '%s\n' "$sp" | grep -qx "package:$pkg" || return 1
+    if ! grep -qx "package:$pkg" "$tmp"; then
+      rm -f "$tmp"
+      return 1
+    fi
   done
+  rm -f "$tmp"
+  return 0
 }
 
 # --- Mount inspection helpers ---
@@ -166,24 +182,59 @@ unmount_tree() {
 
 policy() { /system/bin/su 1000 -c "CLASSPATH=$PUB/control.jar app_process / RestorePolicy $1 $2"; }
 
+policy_retry() {
+  act=$1
+  pkg=$2
+  tries=0
+  while [ "$tries" -lt 15 ]; do
+    out=$(policy "$act" "$pkg" 2>&1) && [ -n "$out" ] && { printf '%s\n' "$out"; return 0; }
+    tries=$((tries + 1))
+    say "等待 netpolicy 服务就绪（$act $pkg 第 ${tries}/15 次重试）" >&2
+    sleep 3
+  done
+  return 1
+}
+
+has_haware_allow_rule() {
+  iptables -S haware_uid_black_list 2>/dev/null | grep -E '^\-A haware_uid_black_list -m bpf --object-pinned /sys/fs/bpf/prog_hwnetd_skfilter_gms_uid_match_xtbpf( -m comment --comment [^ ]+)? -j RETURN$' >/dev/null
+}
+
 wait_boot_overlay() {
   i=0
   while [ "$i" -lt 100 ]; do
-    if [ "$(getprop sys.boot_completed)" = 1 ] && all_system_packages; then return 0; fi
+    if [ "$(getprop sys.boot_completed)" = 1 ] && all_system_packages && service_found activity && service_found netpolicy; then
+      sleep 4
+      return 0
+    fi
     sleep 2
     i=$((i + 1))
   done
   return 1
 }
 
+activity_ready() {
+  u=$(/system/bin/su 1000 -c "cmd activity get-current-user" 2>/dev/null || true)
+  case "$u" in ''|*[!0-9]*) return 1;; *) return 0;; esac
+}
+
 wait_three_bind() {
+  old_pid=${1:-}
   i=0
+  pkgs_seen=0
   while [ "$i" -lt 150 ]; do
     sleep 2
     i=$((i + 1))
-    if all_system_packages; then return 0; fi
-    if [ $((i % 15)) -eq 0 ]; then
-      say "等待系统重新扫描三件套：已等待 $((i * 2)) 秒"
+    cur_pid=$(pidof system_server 2>/dev/null || true)
+    if [ -n "$cur_pid" ] && [ "$cur_pid" != "$old_pid" ] && all_system_packages && service_found activity && service_found netpolicy; then
+      pkgs_seen=$((pkgs_seen + 1))
+      if activity_ready || [ "$pkgs_seen" -ge 10 ]; then
+        say "新 system_server (pid=$cur_pid) 已完成三件套与核心服务加载，等待 5 秒稳定"
+        sleep 5
+        return 0
+      fi
+    fi
+    if [ $((i % 10)) -eq 0 ]; then
+      say "等待系统重新扫描三件套与核心服务：已等待 $((i * 2)) 秒（system_server=${cur_pid:-none}）"
     fi
   done
   return 1
@@ -214,19 +265,19 @@ repair() {
 
   for pair in "gms:$GMS" "store:$STORE"; do
     key=${pair%%:*}; pkg=${pair#*:}
-    info=$(policy query "$pkg") || { say "查询 $pkg 网络策略失败"; return 1; }
+    info=$(policy_retry query "$pkg") || { say "查询 $pkg 网络策略失败"; return 1; }
     say "策略检查($key)：$info"
     if [ ! -f "$B/before/$key" ]; then printf '%s\n' "$info" > "$B/before/$key" || return 1; fi
     case "$info" in
       *restricted=true*)
-        policy allow "$pkg" || { say "放行 $pkg 网络策略失败"; return 1; }
+        policy_retry allow "$pkg" >/dev/null || { say "放行 $pkg 网络策略失败"; return 1; }
         ;;
     esac
   done
 
   # Add only a GMS classifier exception to Honor's HAware chain; preserve all other rules.
   if iptables -S haware_uid_black_list >/dev/null 2>&1; then
-    if ! iptables -S haware_uid_black_list | grep -E '^\-A haware_uid_black_list -m bpf --object-pinned /sys/fs/bpf/prog_hwnetd_skfilter_gms_uid_match_xtbpf( -m comment --comment [^ ]+)? -j RETURN$' >/dev/null; then
+    if ! has_haware_allow_rule; then
       iptables -I haware_uid_black_list 1 -m bpf --object-pinned /sys/fs/bpf/prog_hwnetd_skfilter_gms_uid_match_xtbpf -m comment --comment "$TAG" -j RETURN || return 1
       touch "$B/before/firewall-added" || return 1
       say '已添加 HAware GMS 放行规则'
@@ -403,9 +454,9 @@ merge_dir() {
 health() {
   all_system_packages || return 1
   for pkg in "$GSF" "$GMS" "$STORE"; do
-    dumpsys_pkg "$pkg" | awk '/PRIVILEGED/ {ok=1} END {exit !ok}' || return 1
+    dumpsys_pkg_flags "$pkg" | grep -q 'PRIVILEGED' || return 1
   done
-  policy query "$GMS" | grep -q 'restricted=false'
+  policy_retry query "$GMS" | grep -q 'restricted=false'
 }
 
 tier_label() {
@@ -435,7 +486,7 @@ readonly_status() {
   if all_system_packages; then
     priv_ok=1
     for pkg in "$GSF" "$GMS" "$STORE"; do
-      dumpsys_pkg "$pkg" | grep -q 'PRIVILEGED' || priv_ok=0
+      dumpsys_pkg_flags "$pkg" | grep -q 'PRIVILEGED' || priv_ok=0
     done
     if [ "$priv_ok" = 1 ]; then
       say '组件：GSF / GMS / Play 商店均为 SYSTEM + PRIVILEGED'
@@ -471,7 +522,7 @@ readonly_status() {
     esac
   fi
   if iptables -S haware_uid_black_list >/dev/null 2>&1; then
-    if iptables -S haware_uid_black_list | grep -q 'prog_hwnetd_skfilter_gms_uid_match_xtbpf'; then
+    if has_haware_allow_rule; then
       say 'HAware 防火墙：已放行 GMS'
     else
       say 'HAware 防火墙：尚未放行（请点“仅修复联网与下载”）'
@@ -490,7 +541,7 @@ sanitized_diag() {
   say "mount_priv_app=$(has_mount /system/priv-app && echo yes || echo no) mount_perms=$(has_mount /system/etc/permissions && echo yes || echo no)"
   say "own_bind=$(own_bind_mount && echo yes || echo no) own_overlay=$(own_overlay_mount /system/priv-app && echo yes || echo no)"
   for pkg in "$GSF" "$GMS" "$STORE"; do
-    fl=$( { dumpsys_pkg "$pkg" | grep -E 'pkgFlags=|privateFlags=' | tr '\n' ' ' | sed 's/  */ /g'; } || true )
+    fl=$( { dumpsys_pkg_flags "$pkg" | tr '\n' ' ' | sed 's/  */ /g'; } || true )
     say "pkg[$pkg]=${fl:-missing}"
   done
   if [ -f "$PUB/control.jar" ]; then
@@ -498,9 +549,9 @@ sanitized_diag() {
     say "netpolicy_store=$(policy query "$STORE" 2>/dev/null || echo unavailable)"
   fi
   if iptables -S haware_uid_black_list >/dev/null 2>&1; then
-    say "haware_gms_rule=$(iptables -S haware_uid_black_list | grep -c 'prog_hwnetd_skfilter_gms_uid_match_xtbpf' || true)"
+    say "haware_gms_allow=$(has_haware_allow_rule && echo yes || echo no)"
   else
-    say 'haware_gms_rule=no_chain'
+    say 'haware_gms_allow=no_chain'
   fi
   say "mem_avail_kb=$(awk '/MemAvailable:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)"
   if [ -f "$B/status" ]; then
@@ -701,8 +752,8 @@ else
   old=$(pidof system_server 2>/dev/null || true)
   [ -n "$old" ] || { say '找不到 system_server 进程'; exit 1; }
   kill -9 "$old"
-  wait_three_bind || exit 1
-  /system/bin/su 1000 -c "am force-stop $STORE" 2>/dev/null || true
+  wait_three_bind "$old" || exit 1
+  /system/bin/su 1000 -c "am force-stop $STORE" >/dev/null 2>&1 || true
 fi
 
 status '正在恢复谷歌联网和商店后台配置'
