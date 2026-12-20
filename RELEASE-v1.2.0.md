@@ -7,7 +7,7 @@
 - **新增 8.0.0.224 实测方案（tmpfs + bind 合并 + 仅重启 `system_server`）**：
   - 彻底避开 `8.0.0.224` 上 OverlayFS 导致 `system_server` 卡死重启的问题；
   - 独立 `tmpfs` staging 逐项 bind 合并后 `mount -o rbind` 原子提交，不停止 `zygote`；
-  - 实测在 `LSA-AN00 8.0.0.224(C00E222R8P3)` 上将 GSF / GMS / Play 商店完整系统化（`SYSTEM + PRIVILEGED`），Play 商店账号登录正常。
+  - 实测在 `LSA-AN00 8.0.0.224(C00E222R8P3)` 上完成「整机重启 → GhostLock 临时 Root → 本 App 一键恢复 → 三件套 SYSTEM + PRIVILEGED → HAware 放行与商店电池白名单」完整闭环；若恢复稳定后荣耀系统再次限制 GMS 联网，点一次「仅修复联网与下载」即可。
 - **按固件版本自动分流**：
   - `LSA-AN00 8.0.0.221` 自动沿用上游已实测的 `OverlayFS` 路径（注：本分支未在 221 真机复测）；
   - `LSA-AN00 8.0.0.224` 及其他符合 `SDK34+` / `arm64-v8a` 条件的设备使用 `tmpfs + bind` 合并路径（未实测机型需经过高危二次确认）。
