@@ -86,47 +86,40 @@ preflight() {
 }
 
 # --- System UID (1000) wrappers to avoid 8.0.0.224 root binder transaction failures ---
-# Avoid passing large command outputs through external /system/bin/printf (ARG_MAX).
-list_system_pkgs_to() {
-  out_file=$1
-  n=0
-  while [ "$n" -lt 3 ]; do
-    /system/bin/su 1000 -c "pm list packages -s" > "$out_file" 2>/dev/null || true
-    if [ -s "$out_file" ]; then return 0; fi
-    pm list packages -s > "$out_file" 2>/dev/null || true
-    if [ -s "$out_file" ]; then return 0; fi
-    n=$((n + 1))
-    sleep 1
-  done
-  return 1
+# Always run su 1000 over anonymous pipes (never redirect su 1000 directly into /data/adb files)
+# and filter large outputs inside the pipe to stay well below Android ARG_MAX.
+has_system_pkg() {
+  pkg=$1
+  out=$(/system/bin/su 1000 -c "pm list packages -s | grep -x 'package:$pkg'" </dev/null 2>/dev/null || true)
+  [ -n "$out" ] && return 0
+  out=$(pm list packages -s </dev/null 2>/dev/null | grep -x "package:$pkg" || true)
+  [ -n "$out" ]
+}
+
+pm_alive() {
+  out=$(/system/bin/su 1000 -c "pm path android" </dev/null 2>/dev/null || true)
+  [ -n "$out" ] && return 0
+  out=$(pm path android </dev/null 2>/dev/null || true)
+  [ -n "$out" ]
 }
 
 pkg_path() {
-  out=$(/system/bin/su 1000 -c "pm path $1" 2>/dev/null || true)
-  [ -n "$out" ] || out=$(pm path "$1" 2>/dev/null || true)
+  out=$(/system/bin/su 1000 -c "pm path $1" </dev/null 2>/dev/null || true)
+  [ -n "$out" ] || out=$(pm path "$1" </dev/null 2>/dev/null || true)
   printf '%s\n' "$out"
 }
 
 dumpsys_pkg_flags() {
   # Filter inside the pipe so output is only a few lines and never hits ARG_MAX (e.g. GMS dumpsys > 200KB).
-  out=$(/system/bin/su 1000 -c "dumpsys package $1 | grep -E 'pkgFlags=|privateFlags='" 2>/dev/null || true)
-  [ -n "$out" ] || out=$(dumpsys package "$1" 2>/dev/null | grep -E 'pkgFlags=|privateFlags=' || true)
+  out=$(/system/bin/su 1000 -c "dumpsys package $1 | grep -E 'pkgFlags=|privateFlags='" </dev/null 2>/dev/null || true)
+  [ -n "$out" ] || out=$(dumpsys package "$1" </dev/null 2>/dev/null | grep -E 'pkgFlags=|privateFlags=' || true)
   printf '%s\n' "$out"
 }
 
-service_found() {
-  svc=$1
-  out=$(/system/bin/su 1000 -c "service check $svc" 2>/dev/null || true)
-  [ -n "$out" ] || out=$(service check "$svc" 2>/dev/null || true)
-  printf '%s\n' "$out" | grep -q 'found'
-}
-
-service_pkg_found() {
-  service_found package
-}
-
 deviceidle_cmd() {
-  /system/bin/su 1000 -c "cmd deviceidle $*" 2>/dev/null || cmd deviceidle "$@" 2>/dev/null
+  out=$(/system/bin/su 1000 -c "cmd deviceidle $*" </dev/null 2>/dev/null || true)
+  [ -n "$out" ] || out=$(cmd deviceidle "$@" </dev/null 2>/dev/null || true)
+  [ -n "$out" ] && printf '%s\n' "$out"
 }
 
 packages_ready() {
@@ -136,19 +129,7 @@ packages_ready() {
 }
 
 all_system_packages() {
-  tmp="$B/.syspkgs.$$"
-  if ! list_system_pkgs_to "$tmp"; then
-    rm -f "$tmp"
-    return 1
-  fi
-  for pkg in "$GSF" "$GMS" "$STORE"; do
-    if ! grep -qx "package:$pkg" "$tmp"; then
-      rm -f "$tmp"
-      return 1
-    fi
-  done
-  rm -f "$tmp"
-  return 0
+  has_system_pkg "$GSF" && has_system_pkg "$GMS" && has_system_pkg "$STORE"
 }
 
 # --- Mount inspection helpers ---
@@ -180,7 +161,7 @@ unmount_tree() {
   umount -l "$base" 2>/dev/null || true
 }
 
-policy() { /system/bin/su 1000 -c "CLASSPATH=$PUB/control.jar app_process / RestorePolicy $1 $2"; }
+policy() { /system/bin/su 1000 -c "CLASSPATH=$PUB/control.jar app_process / RestorePolicy $1 $2" </dev/null; }
 
 policy_retry() {
   act=$1
@@ -234,16 +215,13 @@ wait_three_bind() {
 
 wait_android() {
   n=0
-  tmp="$B/.waitandroid.$$"
   while [ "$n" -lt 100 ]; do
-    if [ "$(getprop sys.boot_completed)" = 1 ] && list_system_pkgs_to "$tmp"; then
-      rm -f "$tmp"
+    if [ "$(getprop sys.boot_completed)" = 1 ] && pm_alive; then
       return 0
     fi
     sleep 2
     n=$((n + 1))
   done
-  rm -f "$tmp"
   return 1
 }
 
@@ -320,7 +298,7 @@ undo_settings() {
       olduid=$(sed -n 's/^uid=\([0-9]*\).*/\1/p' "$B/before/$key")
       now=$(policy query "$pkg" 2>/dev/null || true)
       case "$now" in
-        "uid=$olduid "*) policy block "$pkg" || say '框架网络规则恢复失败';;
+        "uid=$olduid "*) policy_retry block "$pkg" >/dev/null || say '框架网络规则恢复失败';;
         *) say 'UID 已变化，未恢复旧网络限制';;
       esac
     fi

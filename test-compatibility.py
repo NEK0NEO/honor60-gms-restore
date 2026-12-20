@@ -73,7 +73,7 @@ class CompatibilityTests(unittest.TestCase):
         self.assertNotIn('/data/adb/google-restore', SCRIPT)
 
     def test_su_1000_queries_and_nonfatal_deviceidle(self):
-        self.assertIn('/system/bin/su 1000 -c "pm list packages -s"', SCRIPT)
+        self.assertIn('/system/bin/su 1000 -c "pm list packages -s | grep -x \'package:$pkg\'"', SCRIPT)
         self.assertIn('/system/bin/su 1000 -c "dumpsys package $1 | grep -E \'pkgFlags=|privateFlags=\'"', SCRIPT)
         self.assertIn('/system/bin/su 1000 -c "cmd deviceidle $*"', SCRIPT)
         self.assertIn('提示：电池白名单自动设置受限', SCRIPT)
@@ -82,6 +82,7 @@ class CompatibilityTests(unittest.TestCase):
         self.assertIn('wait_three_bind "$old"', SCRIPT)
         self.assertNotIn('service_found activity', SCRIPT)
         self.assertNotIn('service_found netpolicy', SCRIPT)
+        self.assertNotIn('> "$out_file"', SCRIPT)
 
     def test_shell_syntax(self):
         result = subprocess.run([SHELL, '-n'], input=SCRIPT, capture_output=True, text=True)
