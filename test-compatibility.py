@@ -80,6 +80,8 @@ class CompatibilityTests(unittest.TestCase):
         self.assertIn('policy_retry()', SCRIPT)
         self.assertIn('has_haware_allow_rule()', SCRIPT)
         self.assertIn('wait_three_bind "$old"', SCRIPT)
+        self.assertNotIn('service_found activity', SCRIPT)
+        self.assertNotIn('service_found netpolicy', SCRIPT)
 
     def test_shell_syntax(self):
         result = subprocess.run([SHELL, '-n'], input=SCRIPT, capture_output=True, text=True)

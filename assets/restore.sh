@@ -203,8 +203,8 @@ has_haware_allow_rule() {
 wait_boot_overlay() {
   i=0
   while [ "$i" -lt 100 ]; do
-    if [ "$(getprop sys.boot_completed)" = 1 ] && all_system_packages && service_found activity && service_found netpolicy; then
-      sleep 4
+    if [ "$(getprop sys.boot_completed)" = 1 ] && all_system_packages; then
+      sleep 5
       return 0
     fi
     sleep 2
@@ -213,29 +213,20 @@ wait_boot_overlay() {
   return 1
 }
 
-activity_ready() {
-  u=$(/system/bin/su 1000 -c "cmd activity get-current-user" 2>/dev/null || true)
-  case "$u" in ''|*[!0-9]*) return 1;; *) return 0;; esac
-}
-
 wait_three_bind() {
   old_pid=${1:-}
   i=0
-  pkgs_seen=0
   while [ "$i" -lt 150 ]; do
     sleep 2
     i=$((i + 1))
     cur_pid=$(pidof system_server 2>/dev/null || true)
-    if [ -n "$cur_pid" ] && [ "$cur_pid" != "$old_pid" ] && all_system_packages && service_found activity && service_found netpolicy; then
-      pkgs_seen=$((pkgs_seen + 1))
-      if activity_ready || [ "$pkgs_seen" -ge 10 ]; then
-        say "新 system_server (pid=$cur_pid) 已完成三件套与核心服务加载，等待 5 秒稳定"
-        sleep 5
-        return 0
-      fi
+    if [ -n "$cur_pid" ] && [ "$cur_pid" != "$old_pid" ] && all_system_packages; then
+      say "新 system_server (pid=$cur_pid) 已完成三件套扫描，等待 8 秒待核心服务稳定"
+      sleep 8
+      return 0
     fi
     if [ $((i % 10)) -eq 0 ]; then
-      say "等待系统重新扫描三件套与核心服务：已等待 $((i * 2)) 秒（system_server=${cur_pid:-none}）"
+      say "等待系统重新扫描三件套：已等待 $((i * 2)) 秒（system_server=${cur_pid:-none}）"
     fi
   done
   return 1
@@ -243,11 +234,16 @@ wait_three_bind() {
 
 wait_android() {
   n=0
+  tmp="$B/.waitandroid.$$"
   while [ "$n" -lt 100 ]; do
-    if [ "$(getprop sys.boot_completed)" = 1 ] && service_pkg_found; then return 0; fi
+    if [ "$(getprop sys.boot_completed)" = 1 ] && list_system_pkgs_to "$tmp"; then
+      rm -f "$tmp"
+      return 0
+    fi
     sleep 2
     n=$((n + 1))
   done
+  rm -f "$tmp"
   return 1
 }
 
@@ -772,13 +768,23 @@ else
   [ -n "$old" ] || { say '找不到 system_server 进程'; exit 1; }
   kill -9 "$old"
   wait_three_bind "$old" || exit 1
-  /system/bin/su 1000 -c "am force-stop $STORE" >/dev/null 2>&1 || true
 fi
 
-status '正在恢复谷歌联网和商店后台配置'
-repair || exit 1
-health || exit 1
+# Verify all three packages are SYSTEM + PRIVILEGED before declaring mount healthy.
+for pkg in "$GSF" "$GMS" "$STORE"; do
+  dumpsys_pkg_flags "$pkg" | grep -q 'PRIVILEGED' || { say "挂载后缺少 PRIVILEGED 标记：$pkg"; exit 1; }
+done
+
+# Mount succeeded and three packages are SYSTEM + PRIVILEGED; disarm mount rollback & watchdog.
 printf '%s\n' "$session" > "$B/done"
 trap release_lock EXIT
 trap - TERM
-status '恢复完成；请打开 Play 商店验证登录和下载'
+
+/system/bin/su 1000 -c "am force-stop $STORE" >/dev/null 2>&1 || true
+status '正在恢复谷歌联网和商店后台配置'
+if repair && policy_retry query "$GMS" | grep -q 'restricted=false'; then
+  status '恢复完成；请打开 Play 商店验证登录和下载'
+else
+  status '组件已恢复为系统应用，但联网配置修复未完成；请点击“仅修复联网与下载”'
+  exit 1
+fi
