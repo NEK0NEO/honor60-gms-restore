@@ -312,10 +312,10 @@ public class MainActivity extends Activity {
     work.execute(() -> {
       String report;
       try {
-        prepare(false);
+        prepareReadOnly();
         report = root("sh " + BASE + "/restore.sh diag", 25);
       } catch (Exception e) {
-        report = "=== Honor 60 GMS Restore 本地基础诊断 (未获取 Root) ===\n"
+        report = "=== Honor 60 GMS Restore 本地基础诊断 (未能执行 Root 诊断) ===\n"
           + "model=" + Build.MODEL + " android=" + Build.VERSION.RELEASE + " sdk=" + Build.VERSION.SDK_INT + "\n"
           + "display=" + Build.DISPLAY + "\n"
           + "tier=" + firmwareTier() + "\n"
@@ -340,9 +340,11 @@ public class MainActivity extends Activity {
 
   private static String guard() {
     return "L=$B/lock-$(cat /proc/sys/kernel/random/boot_id); "
-      + "if [ -d \"$L\" ]; then P=$(cat \"$L/pid\" 2>/dev/null || true); case \"$P\" in ''|*[!0-9]*) exit 2;; esac; "
-      + "if kill -0 \"$P\" 2>/dev/null; then exit 2; fi; rm -f \"$L/pid\"; rmdir \"$L\" || exit 2; fi; "
-      + "mkdir \"$L\" || exit 2; echo $$ > \"$L/pid\"; trap 'rm -f \"$L/pid\"; rmdir \"$L\"' EXIT; ";
+      + "if [ -d \"$L\" ]; then P=$(cat \"$L/pid\" 2>/dev/null || true); "
+      + "case \"$P\" in ''|*[!0-9]*) echo '后台任务正在初始化锁，请稍等几秒再试'; exit 2;; esac; "
+      + "if kill -0 \"$P\" 2>/dev/null; then echo \"后台任务正在运行中（PID $P），请稍候再点检查状态\"; exit 2; fi; "
+      + "rm -f \"$L/pid\"; rmdir \"$L\" || { echo '清理旧锁失败，请重试'; exit 2; }; fi; "
+      + "mkdir \"$L\" || { echo '获取锁失败，请稍候重试'; exit 2; }; echo $$ > \"$L/pid\"; trap 'rm -f \"$L/pid\"; rmdir \"$L\"' EXIT; ";
   }
 
   private String root(String command, int seconds) throws Exception {
@@ -435,19 +437,38 @@ public class MainActivity extends Activity {
     }
   }
 
+  private void prepareReadOnly() throws Exception {
+    String id = root("id -u", 35);
+    if (!id.equals("0")) throw new IOException("未获得 Root，请先完成提权并在 KernelSU 授权。");
+    String busyNow = root("B=" + BASE + "; L=$B/lock-$(cat /proc/sys/kernel/random/boot_id); "
+      + "if [ -f \"$B/restore.sh\" ] && [ -d \"$L\" ]; then "
+      + "P=$(cat \"$L/pid\" 2>/dev/null || true); "
+      + "case \"$P\" in ''|*[!0-9]*) echo busy;; *) kill -0 \"$P\" 2>/dev/null && echo busy || echo idle;; esac; "
+      + "else echo idle; fi", 15);
+    if ("busy".equals(busyNow)) {
+      return;
+    }
+    prepare(false);
+  }
+
   private void execute(String action) {
     if (busy) return;
     setBusy(true);
     setState("正在请求 Root，请留意 KernelSU 授权提示。");
     work.execute(() -> {
       try {
-        prepare(action.equals("restore"));
         if (action.equals("status")) {
-          String s = root("sh " + BASE + "/restore.sh status", 25);
+          prepareReadOnly();
+          String s = root("sh " + BASE + "/restore.sh status; "
+            + "L=" + BASE + "/lock-$(cat /proc/sys/kernel/random/boot_id); "
+            + "if [ -d \"$L\" ]; then P=$(cat \"$L/pid\" 2>/dev/null || true); "
+            + "if [ -n \"$P\" ] && kill -0 \"$P\" 2>/dev/null; then "
+            + "echo '--- 最新后台日志 ---'; tail -n 10 " + BASE + "/operation.log 2>/dev/null || true; fi; fi", 25);
           setState(s);
           append(s);
           return;
         }
+        prepare(action.equals("restore"));
         if (action.equals("restore")) {
           String s = root("sh " + BASE + "/restore.sh check", 45);
           append(s);

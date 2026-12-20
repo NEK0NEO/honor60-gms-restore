@@ -189,7 +189,8 @@ policy_retry() {
   while [ "$tries" -lt 15 ]; do
     out=$(policy "$act" "$pkg" 2>&1) && [ -n "$out" ] && { printf '%s\n' "$out"; return 0; }
     tries=$((tries + 1))
-    say "等待 netpolicy 服务就绪（$act $pkg 第 ${tries}/15 次重试）" >&2
+    err_line=$(printf '%s' "${out:-}" | tr '\n' ' ' | cut -c1-120)
+    say "等待 netpolicy 服务就绪（$act $pkg 第 ${tries}/15 次重试：${err_line:-no output}）" >&2
     sleep 3
   done
   return 1
@@ -476,6 +477,13 @@ readonly_status() {
   say "固件：$display"
   say "适配：$(tier_label)"
   say 'Root：已授权'
+  lock_dir="$B/lock-$(boot)"
+  if [ -d "$lock_dir" ]; then
+    lpid=$(cat "$lock_dir/pid" 2>/dev/null || true)
+    if [ -n "$lpid" ] && kill -0 "$lpid" 2>/dev/null; then
+      say "后台任务：正在运行中（PID $lpid），请稍候再点检查状态"
+    fi
+  fi
   if ! supported; then
     say '组件要求：需要 Android 14 (SDK34+) 与 arm64-v8a；当前设备不能部署'
     return
@@ -554,6 +562,17 @@ sanitized_diag() {
     say 'haware_gms_allow=no_chain'
   fi
   say "mem_avail_kb=$(awk '/MemAvailable:/ {print $2}' /proc/meminfo 2>/dev/null || echo 0)"
+  lock_dir="$B/lock-$(boot)"
+  if [ -d "$lock_dir" ]; then
+    lpid=$(cat "$lock_dir/pid" 2>/dev/null || true)
+    if [ -n "$lpid" ] && kill -0 "$lpid" 2>/dev/null; then
+      say "lock_running=yes(pid=$lpid)"
+    else
+      say "lock_running=stale(pid=${lpid:-empty})"
+    fi
+  else
+    say 'lock_running=no'
+  fi
   if [ -f "$B/status" ]; then
     say "last_status=$(cat "$B/status")"
   fi
