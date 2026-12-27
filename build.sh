@@ -7,7 +7,7 @@ PYTHON="${PYTHON:-python3}"
 PAYLOAD_DIR=""
 FROM_APK=""
 EPHEMERAL_DEBUG=0
-APK_NAME="Honor60GmsRestore-v1.2.0.apk"
+APK_NAME="Honor60GmsRestore-v1.2.1.apk"
 
 while [ $# -gt 0 ]; do
   case "$1" in

@@ -8,7 +8,7 @@
 - `.signing/honor60-gms-restore.jks`（签名私钥库，alias 为 `release`）
 - `.signing/password.txt`（高强度随机密码）
 
-**请将 `.signing/` 整个目录备份到你自己的安全位置（如加密网盘 / 密码管理器）**。后续发布 v1.2.1、v1.3.0 等版本时必须使用同一份 keystore，酷安和 GitHub 用户才能直接覆盖升级。
+**请将 `.signing/` 整个目录备份到你自己的安全位置（如加密网盘 / 密码管理器）**。后续发布 v1.2.2、v1.3.0 等版本时必须使用同一份 keystore，酷安和 GitHub 用户才能直接覆盖升级。
 
 ## 2. 将签名配置到 GitHub Actions Secrets
 
@@ -36,6 +36,6 @@ printf 'release' | gh secret set SIGNING_KEY_ALIAS
 - **正式发布 Release**：配置完 Secrets 后推送版本标签即可自动构建正式签名 APK 并创建 GitHub Release：
 
 ```bash
-git tag v1.2.0
+git tag v1.2.1
 git push origin main --tags
 ```

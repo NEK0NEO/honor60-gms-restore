@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# Honor 60 GMS Restore (v1.2.0)
+# Honor 60 GMS Restore (v1.2.1)
 # Based on smr518/google-services-restore (Apache-2.0), modified by NEK0NEO.
 # - Automatically selects verified tmpfs+bind merge (system_server-only restart)
 #   for HONOR 60 8.0.0.224 and other eligible Android 14+ arm64 builds.
@@ -16,6 +16,7 @@ GMS=com.google.android.gms
 STORE=com.android.vending
 TAG=honor60-gms-restore
 XML_NAME=privapp-permissions-google-lsa.xml
+VERSION=1.2.1
 
 say() { printf '%s\n' "$*"; }
 status() {
@@ -25,6 +26,29 @@ status() {
   say "$*"
 }
 boot() { cat /proc/sys/kernel/random/boot_id; }
+
+session_boot() {
+  s=$(cat "$B/session" 2>/dev/null || true)
+  [ -n "$s" ] || return 1
+  printf '%s\n' "$s" | sed 's/-[0-9][0-9]*$//'
+}
+
+session_state() {
+  s=$(cat "$B/session" 2>/dev/null || true)
+  d=$(cat "$B/done" 2>/dev/null || true)
+  [ -n "$s" ] || { printf 'none\n'; return; }
+  if [ "$s" = "$d" ]; then
+    printf 'completed\n'
+  elif [ "$(session_boot 2>/dev/null || true)" != "$(boot)" ]; then
+    printf 'interrupted_by_reboot\n'
+  else
+    printf 'unfinished_current_boot\n'
+  fi
+}
+
+session_interrupted_by_reboot() {
+  [ "$(session_state)" = interrupted_by_reboot ]
+}
 
 acquire_lock() {
   LOCK="$B/lock-$(boot)"
@@ -130,6 +154,25 @@ packages_ready() {
 
 all_system_packages() {
   has_system_pkg "$GSF" && has_system_pkg "$GMS" && has_system_pkg "$STORE"
+}
+
+# Installed but not system: i.e. user-space Google apps, often left by other installers.
+user_google_packages() {
+  result=""
+  for pkg in "$GSF" "$GMS" "$STORE"; do
+    if pkg_path "$pkg" | grep -q '^package:' && ! has_system_pkg "$pkg"; then
+      if [ -n "$result" ]; then result="$result,$pkg"; else result="$pkg"; fi
+    fi
+  done
+  [ -n "$result" ] && printf '%s\n' "$result"
+}
+
+warn_user_google_packages() {
+  user_pkgs=$(user_google_packages 2>/dev/null || true)
+  if [ -n "$user_pkgs" ]; then
+    say "提示：检测到非系统的用户版 Google 组件：$user_pkgs"
+    say '如果它们来自其他 GMS 安装器或改包，建议先记录版本或卸载后再试；本工具会尝试用内置系统组件覆盖，无法保证与旧残留完全兼容。'
+  fi
 }
 
 # --- Mount inspection helpers ---
@@ -438,7 +481,7 @@ tier_label() {
   case "$(firmware_tier)" in
     verified_224) printf '荣耀60 8.0.0.224（已实测 · tmpfs+bind 合并模式）\n';;
     upstream_221) printf '荣耀60 8.0.0.221（沿用上游实测 · OverlayFS 模式）\n';;
-    *) printf '未实测设备/版本（将使用 tmpfs+bind 合并模式）\n';;
+    *) printf '未实测设备/版本（Bind 尝鲜模式；请先阅读《未实测设备使用须知》并按模板反馈）\n';;
   esac
 }
 
@@ -465,7 +508,12 @@ readonly_status() {
   if [ -f "$B/status" ]; then
     say "上次记录：$(cat "$B/status")"
   fi
+  if session_interrupted_by_reboot; then
+    say '上次恢复：会话未正常结束且 boot_id 已变化，判断为被整机重启中断（上次记录可能不是当前状态）。'
+  fi
+  system_all=0
   if all_system_packages; then
+    system_all=1
     priv_ok=1
     for pkg in "$GSF" "$GMS" "$STORE"; do
       dumpsys_pkg_flags "$pkg" | grep -q 'PRIVILEGED' || priv_ok=0
@@ -480,6 +528,7 @@ readonly_status() {
   else
     say '组件：尚未部署三件套（点击“一键恢复”开始）'
   fi
+  if [ "$system_all" = 0 ]; then warn_user_google_packages; fi
 
   if own_bind_mount; then
     say '挂载：由本 App 管理（tmpfs+bind 合并模式）'
@@ -514,11 +563,29 @@ readonly_status() {
 }
 
 sanitized_diag() {
-  say '=== Honor 60 GMS Restore 脱敏诊断报告 (v1.2.0) ==='
+  say '=== Honor 60 GMS Restore 脱敏诊断报告 (v1.2.1) ==='
+  say "app_version=$VERSION"
   say "model=$(getprop ro.product.model) android=$(getprop ro.build.version.release) sdk=$(getprop ro.build.version.sdk) abi=$(getprop ro.product.cpu.abilist)"
   say "display=$(getprop ro.build.display.id)"
   say "kernel=$(uname -r 2>/dev/null || true)"
   say "tier=$(firmware_tier) engine=$(mount_engine)"
+  say "boot_id=$(boot)"
+  say "uptime_sec=$(cut -d. -f1 /proc/uptime 2>/dev/null || echo 0)"
+  say "boot_completed=$(getprop sys.boot_completed 2>/dev/null || true)"
+  say "bootreason=$(getprop ro.boot.bootreason 2>/dev/null || true)"
+  say "system_server=$(pidof system_server 2>/dev/null || echo none)"
+  say "last_session=$(cat "$B/session" 2>/dev/null || echo none)"
+  say "last_done=$(cat "$B/done" 2>/dev/null || echo none)"
+  session_now=$(session_state)
+  say "session_state=$session_now"
+  if [ "$session_now" = interrupted_by_reboot ]; then
+    say 'last_attempt_interrupted_by_reboot=yes'
+  else
+    say 'last_attempt_interrupted_by_reboot=no'
+  fi
+  ob=$(cat "$B/own-boot" 2>/dev/null || true)
+  if [ -n "$ob" ] && [ "$ob" = "$(boot)" ]; then own_match=yes; elif [ -n "$ob" ]; then own_match=no; else own_match=none; fi
+  say "own_boot=${ob:-none} own_boot_matches_current=$own_match"
   say "busybox=$([ -x "$BB" ] && echo ok || echo missing) overlay=$(grep -qw overlay /proc/filesystems && echo yes || echo no)"
   say "mount_priv_app=$(has_mount /system/priv-app && echo yes || echo no) mount_perms=$(has_mount /system/etc/permissions && echo yes || echo no)"
   say "own_bind=$(own_bind_mount && echo yes || echo no) own_overlay=$(own_overlay_mount /system/priv-app && echo yes || echo no)"
@@ -526,6 +593,8 @@ sanitized_diag() {
     fl=$( { dumpsys_pkg_flags "$pkg" | tr '\n' ' ' | sed 's/  */ /g'; } || true )
     say "pkg[$pkg]=${fl:-missing}"
   done
+  user_pkgs=$(user_google_packages 2>/dev/null || true)
+  say "user_google_packages=${user_pkgs:-none}"
   if [ -f "$PUB/control.jar" ]; then
     say "netpolicy_gms=$(policy query "$GMS" 2>/dev/null || echo unavailable)"
     say "netpolicy_store=$(policy query "$STORE" 2>/dev/null || echo unavailable)"
@@ -637,6 +706,7 @@ if all_system_packages; then
   status '现有组件已恢复配置，没有重复挂载或重启系统'
   exit 0
 fi
+warn_user_google_packages
 
 for target in /system/priv-app /system/etc/permissions; do
   if has_mount "$target"; then

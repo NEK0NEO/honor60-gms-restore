@@ -84,6 +84,18 @@ class CompatibilityTests(unittest.TestCase):
         self.assertNotIn('service_found netpolicy', SCRIPT)
         self.assertNotIn('> "$out_file"', SCRIPT)
 
+    def test_reboot_diagnostics_and_usage_feedback(self):
+        # v1.2.1: distinguish an interrupted session from a normal status, and point untested users at the notice.
+        self.assertIn('session_state()', SCRIPT)
+        self.assertIn('interrupted_by_reboot', SCRIPT)
+        self.assertIn('last_attempt_interrupted_by_reboot=', SCRIPT)
+        self.assertIn('say "boot_id=$(boot)"', SCRIPT)
+        self.assertIn('say "uptime_sec=', SCRIPT)
+        self.assertIn('say "boot_completed=', SCRIPT)
+        self.assertIn('warn_user_google_packages', SCRIPT)
+        self.assertIn('请先阅读《未实测设备使用须知》', SCRIPT)
+        self.assertIn('session_interrupted_by_reboot', SCRIPT)
+
     def test_shell_syntax(self):
         result = subprocess.run([SHELL, '-n'], input=SCRIPT, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)

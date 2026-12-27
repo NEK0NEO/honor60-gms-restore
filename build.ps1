@@ -55,7 +55,7 @@ if (!(Test-Path $key)) {
   [IO.File]::WriteAllText($passFile,([Guid]::NewGuid().ToString('N')),[Text.UTF8Encoding]::new($false))
   Invoke-Checked "$JavaRoot\bin\keytool.exe" @('-genkeypair','-keystore',$key,'-storepass:file',$passFile,'-keypass:file',$passFile,'-alias','release','-keyalg','RSA','-keysize','2048','-validity','10000','-dname','CN=Honor60 GMS Restore, O=NEK0NEO')
 }
-$apk="$out\Honor60GmsRestore-v1.2.0.apk"
+$apk="$out\Honor60GmsRestore-v1.2.1.apk"
 Invoke-Checked "$sdkTools\apksigner.bat" @('sign','--ks',$key,'--ks-key-alias','release','--ks-pass',"file:$passFile",'--out',$apk,"$build\aligned.apk")
 Invoke-Checked "$sdkTools\apksigner.bat" @('verify','--verbose',$apk)
 Get-Item $apk | Select-Object FullName,Length

@@ -16,6 +16,16 @@
 | 荣耀 60 (`LSA-AN00`) | `MagicOS 8.0.0.221` (`C00E220R8P3`) | **OverlayFS**（自动沿用上游实测路径） | **上游 v1.0.x 已实测**；本分支未在 221 真机复测 |
 | 其他 Android 14+ (`SDK34+`) & `arm64-v8a` 设备 | 其他小版本 / 荣耀60 Pro / 荣耀70 等 | **tmpfs + bind 合并** | **未实测**；App 内提供高危二次确认后可尝鲜，风险自负 |
 
+> **未实测设备仍可尝鲜，但必须先读 [docs/USAGE_NOTICE.md](docs/USAGE_NOTICE.md)。** 已知有 `荣耀50 NTH-AN00 / 8.0.0.224(C00E222R5P6)` 用户走未实测 Bind 路径时，`system_server` 未能重新启动并整机重启；重启后挂载消失，GSF 缺失，恢复未完成。该机型不在支持范围，不要反复尝试。
+
+### 未实测设备使用须知（摘要）
+
+- 先备份/保存工作，确保能长按电源键强制重启；不要在主力机或处理重要事务时尝试。
+- 只使用官方 GhostLock + KernelSU 获取临时 Root，不要同时使用其他 Google 安装器或改包。
+- 点击“一键恢复”后给系统 **1–3 分钟**；失败后先强制重启、重新获取临时 Root，再点“检查状态”和“复制脱敏诊断日志”，**不要连续重试**。
+- 规范反馈必须提供：机型与完整系统版本；临时 Root 工具及版本；本次点击的按钮、等待时长、手机是自动重启还是手动重启；之前装过哪些 Google 组件/安装器；脱敏诊断日志全文。完整模板见 [docs/USAGE_NOTICE.md](docs/USAGE_NOTICE.md)。
+- 不会判断日志？App 辅助区有 **“复制给 AI 的求助模板（含诊断日志）”**，补全其中的空项后可直接粘贴给任意 AI 助手分析。AI 建议仅供参考，不要盲目执行刷机/清数据等高风险操作。
+
 ### 为什么 8.0.0.224 要改用 tmpfs + bind 合并？
 
 原项目在 `8.0.0.221` 上验证有效的只读 `OverlayFS` 方案，在 `8.0.0.224` 上会导致重启服务时 `system_server` 卡死并触发整机重启。本分支改为：
@@ -39,7 +49,7 @@
    - 首次解压校验约需 **1.5 GB** 可用存储空间。
    - 点击恢复前需保证至少 **1 GB** 可用内存（`MemAvailable`）。
 3. **下载安装本 App**
-   - 前往本仓库 [Releases](https://github.com/NEK0NEO/honor60-gms-restore/releases) 下载 `Honor60GmsRestore-v1.2.0.apk` 并安装。
+   - 前往本仓库 [Releases](https://github.com/NEK0NEO/honor60-gms-restore/releases) 下载 `Honor60GmsRestore-v1.2.1.apk` 并安装。
    - 本 App 使用独立包名 `io.github.nek0neo.honor60gms` 与独立工作目录 `/data/adb/honor60-gms-restore`，可与原版 `GoogleRestore` 共存而互不干扰。
 
 ---
@@ -66,6 +76,8 @@
 - **撤销本 App 的更改**：撤销本 App 施加的网络策略与自身挂载层，**不会删除 Google 账号、应用数据或缓存，也不会触碰外部/旧脚本创建的挂载**。
 - **辅助与排障**：
   - **复制脱敏诊断日志**：一键复制不含邮箱/序列号的系统与状态诊断信息，方便提 Issue 或在酷安反馈。
+  - **复制给 AI 的求助模板（含诊断日志）**：自动把诊断日志和待补全的背景问题放进剪贴板，补全后可交给任意 AI 助手分析。
+  - **未实测设备使用须知 / 反馈模板**：内置未实测设备风险、失败后处理和规范反馈字段；完整版见 [docs/USAGE_NOTICE.md](docs/USAGE_NOTICE.md)。
   - **Play 商店应用设置**：直达系统设置中的 Play 商店详情页，方便清除数据或手动关闭电池优化。
   - **使用教程与 GhostLock 链接**：内置简明步骤与外链入口。
 
@@ -83,6 +95,8 @@
    在 224 固件整机重启初期曾观察到荣耀自身 `HnTimingTaskReceiver`（`TIME_SET` 广播）引起的偶发 `system_server` ANR（`/sys/fs/pstore` 无内核 panic），与本挂载方案本身无关；如重启后开机略慢请稍等系统完全进入桌面后再进行提权和恢复。
 4. **Play Integrity / 设备认证**  
    恢复三件套仅保证基础 GMS 框架与 Play 商店登录下载可用，**不保证**通过 Play Integrity、CTS/设备认证或所有金融/游戏应用完整性检测；本工具不修改、不伪造任何完整性结果。
+5. **未实测设备失败案例：荣耀50 NTH-AN00 8.0.0.224**
+   2026-12-27 的反馈显示，荣耀50 走未实测 Bind 路径时 `system_server` 长时间未恢复，脚本日志中断并整机重启；重启后内存挂载消失，GSF 缺失，GMS/Play 商店仍是用户应用。工具没有写入系统分区，重启可清除临时状态，但这说明“能在 Android 14 上运行”不等于支持。请先阅读 [docs/USAGE_NOTICE.md](docs/USAGE_NOTICE.md)，按模板反馈或直接交给 AI 助手分析，不要反复重试。
 
 ---
 
@@ -113,7 +127,7 @@ python3 prepare-payload.py --gsf /path/to/gsf.apk --gms /path/to/gms.apk --store
 ./build.sh
 ```
 
-Windows PowerShell 可使用 `.\build.ps1`。输出位于 `out/Honor60GmsRestore-v1.2.0.apk` 及 `.sha256`。
+Windows PowerShell 可使用 `.\build.ps1`。输出位于 `out/Honor60GmsRestore-v1.2.1.apk` 及 `.sha256`。
 
 ### GitHub Actions 自动签名与发版
 

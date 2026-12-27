@@ -18,11 +18,12 @@ public class MainActivity extends Activity {
   private static final String BASE = "/data/adb/honor60-gms-restore";
   private static final String GHOSTLOCK_URL = "https://github.com/MSEDGE-CORE/GhostLock-HonorFne/blob/main/tools/GhostLock-HonorFne-ThirdParty.apk";
   private static final String REPO_URL = "https://github.com/NEK0NEO/honor60-gms-restore";
+  private static final String APP_VERSION = "v1.2.1";
 
   private final ExecutorService work = Executors.newSingleThreadExecutor();
   private final Handler ui = new Handler(Looper.getMainLooper());
   private TextView state, log;
-  private Button restore, check, repair, undo, copyDiag;
+  private Button restore, check, repair, undo, copyDiag, copyAi;
   private volatile boolean busy;
   private volatile boolean dead;
 
@@ -51,6 +52,7 @@ public class MainActivity extends Activity {
         repair.setEnabled(!b);
         undo.setEnabled(!b);
         copyDiag.setEnabled(!b);
+        copyAi.setEnabled(!b);
       }
     });
   }
@@ -123,6 +125,30 @@ public class MainActivity extends Activity {
     }
   }
 
+  private void showUntestedNotice() {
+    new AlertDialog.Builder(this)
+      .setTitle("未实测设备使用须知")
+      .setMessage(
+        "本工具仅在荣耀60 LSA-AN00 8.0.0.224 实测通过；8.0.0.221 沿用上游实测。其他机型/版本（包括荣耀50 NTH-AN00）均属未实测，可自行尝鲜，但不保证成功，也不承诺适配。\n\n"
+        + "【尝试前】\n"
+        + "1. 保存好所有重要数据，确保能长按电源键强制重启；不要在有未保存工作或重要主力机上尝试。\n"
+        + "2. 仅使用官方 GhostLock + KernelSU 获取临时 Root；不要同时使用其他 Google 安装器或改包。\n"
+        + "3. 若之前装过用户版 GSF/GMS/Play 商店，先点击“检查状态”查看提示；最好先记下版本或卸载，减少未知冲突。\n\n"
+        + "【如果失败】\n"
+        + "1. 黑屏或卡住先等 1–3 分钟；仍无反应再长按电源键强制重启。工具只做内存挂载，不写系统分区；重启后临时挂载与临时 Root 会消失。\n"
+        + "2. 重启后不要连续重试；重新拿到临时 Root，打开本 App 点击“检查状态”和“复制脱敏诊断日志”。\n"
+        + "3. 已知反馈：荣耀50 NTH-AN00 8.0.0.224 走未实测 Bind 路径时，system_server 未重新启动并导致整机重启；重启后挂载消失、恢复未完成。\n\n"
+        + "【规范反馈必须提供】\n"
+        + "机型与完整系统版本；临时 Root 工具及版本；本次点了哪个按钮、等待多久、手机是自动重启还是手动重启；之前装过哪些 Google 组件或安装器；脱敏诊断日志全文。可发 GitHub Issue 或酷安评论区。\n\n"
+        + "【直接求助 AI】\n"
+        + "点击辅助区的“复制给 AI 的求助模板（含诊断日志）”，补全模板占位项后粘贴给任意 AI 助手分析。AI 建议仅供参考；不确定的高风险操作不要执行。\n\n"
+        + "完整使用须知与反馈模板：项目仓库 docs/USAGE_NOTICE.md。"
+      )
+      .setNeutralButton("打开项目仓库", (d, w) -> openUrl(REPO_URL))
+      .setPositiveButton("关闭", null)
+      .show();
+  }
+
   private void showGuideDialog() {
     new AlertDialog.Builder(this)
       .setTitle("使用教程与临时 Root 说明")
@@ -160,15 +186,15 @@ public class MainActivity extends Activity {
     String badgeText;
     int badgeColor = Color.rgb(22, 107, 84);
     if (!isHardSupported()) {
-      badgeText = "v1.2.0 · 当前设备不满足 Android 14 (SDK34+) 与 arm64";
+      badgeText = APP_VERSION + " · 当前设备不满足 Android 14 (SDK34+) 与 arm64";
       badgeColor = Color.rgb(176, 56, 42);
     } else if ("verified_224".equals(tier)) {
-      badgeText = "v1.2.0 · 荣耀60 8.0.0.224（已实测 · Bind 合并模式）";
+      badgeText = APP_VERSION + " · 荣耀60 8.0.0.224（已实测 · Bind 合并模式）";
     } else if ("upstream_221".equals(tier)) {
-      badgeText = "v1.2.0 · 荣耀60 8.0.0.221（自动沿用上游 Overlay 模式）";
+      badgeText = APP_VERSION + " · 荣耀60 8.0.0.221（自动沿用上游 Overlay 模式）";
       badgeColor = Color.rgb(168, 104, 18);
     } else {
-      badgeText = "v1.2.0 · 未实测设备/版本（Bind 尝鲜模式）";
+      badgeText = APP_VERSION + " · 未实测设备/版本（Bind 尝鲜模式）";
       badgeColor = Color.rgb(176, 86, 24);
     }
 
@@ -203,7 +229,9 @@ public class MainActivity extends Activity {
     helperHeader.setPadding(0, dp(20), 0, dp(2));
     body.addView(helperHeader);
 
-    copyDiag = subtleButton(body, "复制脱敏诊断日志（用于反馈问题）");
+    copyDiag = subtleButton(body, "复制脱敏诊断日志（GitHub / 酷安反馈）");
+    copyAi = subtleButton(body, "复制给 AI 的求助模板（含诊断日志）");
+    Button untestedNotice = subtleButton(body, "未实测设备使用须知 / 反馈模板");
     Button storeSettings = subtleButton(body, "Play 商店应用设置（清数据 / 电池优化）");
     Button guide = subtleButton(body, "使用教程与 GhostLock 临时 Root 链接");
 
@@ -237,7 +265,9 @@ public class MainActivity extends Activity {
         setState("尚未找到 Play 商店，请先恢复部署。");
       }
     });
-    copyDiag.setOnClickListener(v -> exportDiag());
+    copyDiag.setOnClickListener(v -> exportDiag(false));
+    copyAi.setOnClickListener(v -> exportDiag(true));
+    untestedNotice.setOnClickListener(v -> showUntestedNotice());
     storeSettings.setOnClickListener(v -> openStoreSettings());
     guide.setOnClickListener(v -> showGuideDialog());
   }
@@ -260,7 +290,8 @@ public class MainActivity extends Activity {
     } else {
       title = "未实测设备/固件提示";
       msg = "检测到当前设备为 " + Build.MODEL + " / " + Build.DISPLAY + "。\n\n"
-        + "本工具仅在荣耀60 (LSA-AN00) 8.0.0.224 实测通过（8.0.0.221 沿用上游实测逻辑）。其他机型或系统版本未经验证，存在黑屏、失败或需人工重启风险；请先检查状态并谨慎尝试。";
+        + "本工具仅在荣耀60 (LSA-AN00) 8.0.0.224 实测通过（8.0.0.221 沿用上游实测逻辑）。其他机型或系统版本未经验证，存在黑屏、失败或需人工重启风险。\n\n"
+        + "未实测设备仍可尝鲜，但请先阅读辅助区的《未实测设备使用须知》；失败后请按须知提供脱敏诊断日志并规范反馈，或把诊断日志交给 AI 助手分析。";
     }
     new AlertDialog.Builder(this)
       .setTitle(title)
@@ -283,11 +314,15 @@ public class MainActivity extends Activity {
       new AlertDialog.Builder(this)
         .setTitle("高危提示：未实测设备/固件")
         .setMessage("当前设备（" + Build.MODEL + " / " + Build.DISPLAY + "）不在实测列表中。\n\n"
-          + "继续执行将以 tmpfs+bind 合并模式尝试部署并重启 system_server，可能导致短暂黑屏、系统服务卡死或需要长按电源键强制重启（临时 Root 会丢失）。确认已知晓风险吗？")
+          + "继续执行将以 tmpfs+bind 合并模式尝试部署并重启 system_server，可能导致短暂黑屏、系统服务卡死或整机重启（临时 Root 会丢失）。重启后内存挂载会消失，不写系统分区。\n\n"
+          + "尝试前请确认已保存工作并阅读《未实测设备使用须知》；失败后需按须知提供规范反馈（含脱敏诊断日志），或直接把诊断交给 AI 助手分析。\n\n"
+          + "已知失败反馈：荣耀50 NTH-AN00 8.0.0.224 走未实测 Bind 路径时 system_server 未恢复并整机重启。请勿反复尝试。")
         .setNegativeButton("取消", null)
-        .setPositiveButton("我已知晓，继续", (d, w) -> new AlertDialog.Builder(this)
+        .setNeutralButton("查看使用须知", (d, w) -> showUntestedNotice())
+        .setPositiveButton("我已阅读须知，继续", (d, w) -> new AlertDialog.Builder(this)
           .setTitle("二次确认（未实测尝鲜）")
-          .setMessage("请确认已保存其他应用中的工作，且清楚重启后可恢复系统。确定现在以 Bind 模式尝试恢复吗？")
+          .setMessage("请确认已保存其他应用中的工作，且清楚重启后可恢复系统。确定现在以 Bind 模式尝试恢复吗？\n\n"
+            + "若失败：不要连续重试；先强制重启并重新获取临时 Root，再点“检查状态”和“复制脱敏诊断日志”，按使用须知反馈或直接交给 AI 助手分析。")
           .setNegativeButton("放弃", null)
           .setPositiveButton("仍要尝试恢复", (d2, w2) -> execute("restore"))
           .show())
@@ -305,7 +340,20 @@ public class MainActivity extends Activity {
       .show();
   }
 
-  private void exportDiag() {
+  private String aiPromptText(String report) {
+    return "请帮我分析这份「荣耀60 GMS Restore」脱敏诊断日志，判断问题可能出在哪一步，并给出安全的下一步建议。\n"
+      + "请在回答中区分：已确定事实、可能原因、建议的下一步；不要建议我刷机、清空数据或关闭系统安全机制，除非有充分理由。\n\n"
+      + "请先补全以下信息后再让我继续（这些无法从日志自动获取）：\n"
+      + "1. 手机型号/完整系统版本：\n"
+      + "2. 临时 Root 工具及版本（GhostLock / KernelSU 等）：\n"
+      + "3. 本次点击的按钮（一键恢复 / 检查状态 / 仅修复联网与下载 / 撤销）：\n"
+      + "4. 操作后等待了多久，手机是自动重启还是我手动重启：\n"
+      + "5. 之前是否装过其他 Google 组件或安装器（用户版 GSF/GMS/Play 商店）：\n"
+      + "6. 现在手机是否还能正常使用，是否愿意继续尝试：\n\n"
+      + "--- 脱敏诊断日志 ---\n" + report;
+  }
+
+  private void exportDiag(boolean aiPrompt) {
     if (busy) return;
     setBusy(true);
     setState("正在收集脱敏诊断日志...");
@@ -315,22 +363,27 @@ public class MainActivity extends Activity {
         prepareReadOnly();
         report = root("sh " + BASE + "/restore.sh diag", 25);
       } catch (Exception e) {
-        report = "=== Honor 60 GMS Restore 本地基础诊断 (未能执行 Root 诊断) ===\n"
+        report = "=== Honor 60 GMS Restore 本地基础诊断 (未能执行 Root 诊断) " + APP_VERSION + " ===\n"
           + "model=" + Build.MODEL + " android=" + Build.VERSION.RELEASE + " sdk=" + Build.VERSION.SDK_INT + "\n"
           + "display=" + Build.DISPLAY + "\n"
           + "tier=" + firmwareTier() + "\n"
           + "error=" + e.getMessage() + "\n";
       }
       final String finalReport = report;
+      final String finalText = aiPrompt ? aiPromptText(finalReport) : finalReport;
       ui.post(() -> {
         if (dead) return;
         ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
         if (cm != null) {
-          cm.setPrimaryClip(ClipData.newPlainText("honor60-gms-diag", finalReport));
-          Toast.makeText(this, "已复制脱敏诊断日志，可直接粘贴反馈", Toast.LENGTH_LONG).show();
+          cm.setPrimaryClip(ClipData.newPlainText(aiPrompt ? "honor60-gms-ai-prompt" : "honor60-gms-diag", finalText));
+          Toast.makeText(this, aiPrompt
+            ? "已复制 AI 求助模板（含脱敏诊断日志），粘贴前请补全空项"
+            : "已复制脱敏诊断日志，可直接粘贴反馈", Toast.LENGTH_LONG).show();
         }
-        setState("已生成并复制脱敏诊断日志（不含账号与序列号）。");
-        append(finalReport);
+        setState(aiPrompt
+          ? "已复制 AI 求助模板（含脱敏诊断日志），粘贴前请补全空项；AI 建议仅供参考。"
+          : "已复制脱敏诊断日志；反馈时请补充：机型与完整系统版本、临时 Root 工具及版本、本次操作/等待时间/是否自动重启、之前装过哪些 Google 组件。");
+        append(finalText);
         setBusy(false);
       });
     });
